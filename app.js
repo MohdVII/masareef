@@ -147,12 +147,14 @@ function defaultState() {
     ],
     txns: [],
     schedules: [],
+    vocab: {},
   };
 }
 function normalize(s) {
   const d = defaultState();
   s.settings = { ...d.settings, ...(s.settings || {}) };
   for (const k of ['accounts', 'categories', 'txns', 'schedules']) if (!Array.isArray(s[k])) s[k] = [];
+  if (!s.vocab || typeof s.vocab !== 'object' || Array.isArray(s.vocab)) s.vocab = {};
   if (!s.version || s.version < 2) {
     // v1 stored hundredths; v2 stores thousandths (fils). Also switch to Jordanian dinar.
     for (const t of s.txns) t.amount = Math.round(t.amount * 10);
@@ -672,7 +674,7 @@ function entrySheet(opts = {}) {
     const draw = () => { sheet.innerHTML = body(); sizeAmt(); };
     draw();
     sheet.addEventListener('input', e => { if (e.target.id === 'f-amount') sizeAmt(); });
-    if (!locked) setTimeout(() => $('#f-amount', sheet)?.focus(), 300);
+    if (!locked) $('#f-amount', sheet)?.focus(); // must be synchronous so iOS opens the keyboard
     sheet.addEventListener('change', e => {
       read(sheet);
       if (e.target.id === 'f-acc' || e.target.id === 'f-auto') draw();
@@ -708,6 +710,8 @@ function entrySheet(opts = {}) {
         if (f.mode === 'paid') {
           if (T) Object.assign(T, common, { date: f.date });
           else state.txns.push({ id: uid(), created: Date.now(), ...common, date: f.date });
+          // teach Quick add: manual entries and category corrections improve future guesses
+          if (f.type !== 'transfer' && f.name.trim()) LedgerParser.learn(state.vocab, f.name.trim(), f.categoryId);
         } else {
           const auto = f.autoPost ?? (f.type !== 'expense');
           const data = { ...common, nextDate: f.date, freq: f.freq, anchorDay: parseD(f.date).getDate(), autoPost: auto };
@@ -723,12 +727,129 @@ function entrySheet(opts = {}) {
   });
 }
 
+/* ---- quick add (voice / free text) ---- */
+const QA_EXAMPLES = [
+  '5 JD falafel at Hashem with cash',
+  'صرفت ليرتين ونص عالقهوة امبارح',
+  'dafa3t 15 lera kahraba mn el visa',
+  'shawarma b 3.5 w ahweh b nos lera',
+  'got paid 850 salary',
+  'سحبت 50 من الصراف',
+];
+function quickAddSheet() {
+  if (!activeAccounts().length) { toast('Add an account first'); return accountSheet(); }
+  let entries = [];
+  const ctx = () => ({
+    today: today(), accounts: state.accounts, categories: state.categories, txns: state.txns, vocab: state.vocab,
+    defaultAccountId: acc(lastAccountId) && !acc(lastAccountId).archived ? lastAccountId : activeAccounts()[0].id,
+  });
+  const accOpts = (sel, exclude) => state.accounts.filter(a => (!a.archived || a.id === sel) && a.id !== exclude).map(a => opt(a.id, a.name, sel)).join('');
+  const card = (e, i) => {
+    const kind = e.type === 'income' ? 'income' : 'expense';
+    const amt = isFinite(e.amount) && e.amount > 0 ? amountStr(e.amount) : '';
+    return `<div class="qa-card" data-i="${i}">
+      <div class="qa-top">
+        <div class="seg mini">${[['expense', 'Expense'], ['income', 'Income'], ['transfer', 'Transfer']].map(([v, l]) => `<button type="button" data-qtype="${v}" class="${e.type === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <button type="button" class="qa-del" data-qdel aria-label="Remove">×</button>
+      </div>
+      <div class="amount-wrap small"><span class="cur">${esc(curSymbol())}</span><input data-f="amount" inputmode="decimal" value="${esc(amt)}" style="width:${Math.max(4, amt.length + 1)}ch" autocomplete="off"></div>
+      <div class="group">
+        <label class="field"><span>Description</span><input data-f="name" dir="auto" value="${esc(e.name)}" placeholder="${e.type === 'transfer' ? 'Transfer' : 'Description'}" autocomplete="off"></label>
+        ${e.type !== 'transfer' ? `<label class="field"><span>Category</span><select data-f="categoryId">${state.categories.filter(c => c.kind === kind).map(c => opt(c.id, c.name, e.categoryId)).join('')}</select></label>` : ''}
+        <label class="field"><span>${e.type === 'income' ? 'Deposit to' : e.type === 'transfer' ? 'From' : 'Paid from'}</span><select data-f="accountId">${accOpts(e.accountId)}</select></label>
+        ${e.type === 'transfer' ? `<label class="field"><span>To</span><select data-f="toAccountId">${accOpts(e.toAccountId, e.accountId)}</select></label>` : ''}
+        <label class="field"><span>Date</span><input type="date" data-f="date" value="${esc(e.date)}"></label>
+      </div>
+      ${e.why && e.type !== 'transfer' ? `<p class="qa-why">Category: ${esc(e.why)}</p>` : ''}
+    </div>`;
+  };
+  openSheet(`${sheetHead('Quick add', 'Add')}
+    <textarea id="qa-text" class="qa-text" dir="auto" rows="3" placeholder="What did you spend? e.g. 5 JD falafel with cash, and 20 gas"></textarea>
+    <p class="hint" style="margin:8px 4px 14px">Tap 🎤 on the keyboard and just talk. For Arabic, switch the keyboard to العربية first. Several things at once work: “… and …”, “… w …”, “… و …”.</p>
+    <div id="qa-out"></div>`, sheet => {
+    const ta = $('#qa-text', sheet);
+    const out = $('#qa-out', sheet);
+    const saveBtn = $('[data-x="save"]', sheet);
+    ta.focus();
+    const draw = () => {
+      saveBtn.disabled = !entries.length;
+      saveBtn.textContent = entries.length > 1 ? `Add ${entries.length}` : 'Add';
+      if (entries.length) out.innerHTML = entries.map(card).join('');
+      else if (ta.value.trim()) out.innerHTML = `<div class="card"><div class="empty"><b>No amount yet</b>Say a number, like “5 JD”, “خمس ليرات” or “5amseh lera”.</div></div>`;
+      else out.innerHTML = `<h2>Try saying</h2><div class="card">${QA_EXAMPLES.map(x => `<button type="button" class="qa-ex" data-ex="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>`;
+    };
+    const reparse = () => {
+      try { entries = LedgerParser.parse(ta.value, ctx()); }
+      catch (err) { entries = []; console.error(err); }
+      draw();
+    };
+    draw();
+    let timer;
+    ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(reparse, 250); });
+    const field = (el, redraw) => {
+      const c = el.closest('[data-i]'); if (!c) return;
+      const e = entries[+c.dataset.i], f = el.dataset.f;
+      if (!f) return;
+      if (f === 'amount') { e.amount = parseAmount(el.value); el.style.width = Math.max(4, el.value.length + 1) + 'ch'; }
+      else e[f] = el.value;
+      if (f === 'categoryId') e.why = 'chosen by you';
+      if (redraw && f === 'accountId' && e.type === 'transfer') { if (e.toAccountId === e.accountId) e.toAccountId = state.accounts.find(a => !a.archived && a.id !== e.accountId)?.id || ''; draw(); }
+    };
+    out.addEventListener('input', e => field(e.target, false));
+    out.addEventListener('change', e => field(e.target, true));
+    sheet.addEventListener('click', ev => {
+      const ex = ev.target.closest('[data-ex]');
+      if (ex) { ta.value = ex.dataset.ex; reparse(); return; }
+      const qt = ev.target.closest('[data-qtype]');
+      if (qt) {
+        const e = entries[+qt.closest('[data-i]').dataset.i];
+        e.type = qt.dataset.qtype;
+        if (e.type === 'transfer') { e.toAccountId = e.toAccountId && e.toAccountId !== e.accountId ? e.toAccountId : state.accounts.find(a => !a.archived && a.id !== e.accountId)?.id || ''; }
+        else {
+          const kind = e.type === 'income' ? 'income' : 'expense';
+          if (!state.categories.some(c => c.id === e.categoryId && c.kind === kind)) {
+            const cs = state.categories.filter(c => c.kind === kind);
+            e.categoryId = (cs.find(c => /^other/i.test(c.name)) || cs[0])?.id || null; e.why = '';
+          }
+        }
+        draw(); return;
+      }
+      const del = ev.target.closest('[data-qdel]');
+      if (del) { entries.splice(+del.closest('[data-i]').dataset.i, 1); draw(); return; }
+      const x = ev.target.closest('[data-x]');
+      if (!x) return;
+      if (x.dataset.x === 'cancel') return closeSheet();
+      if (x.dataset.x === 'save') {
+        if (!entries.length) return;
+        for (const e of entries) {
+          if (!(e.amount > 0)) { toast('One of the amounts is missing'); return; }
+          if (!e.date) { toast('Pick a date'); return; }
+          if (e.type === 'transfer' && (!e.toAccountId || e.toAccountId === e.accountId)) { toast('A transfer needs two different accounts'); return; }
+        }
+        for (const e of entries) {
+          const isT = e.type === 'transfer';
+          const name = (e.name || '').trim() || (isT ? `To ${accName(e.toAccountId)}` : cat(e.categoryId)?.name || '');
+          state.txns.push({
+            id: uid(), created: Date.now(), type: e.type, amount: e.amount, name, date: e.date,
+            accountId: e.accountId, toAccountId: isT ? e.toAccountId : null, categoryId: isT ? null : e.categoryId,
+          });
+          if (!isT && e.name) LedgerParser.learn(state.vocab, e.name, e.categoryId);
+        }
+        lastAccountId = entries[entries.length - 1].accountId;
+        const n = entries.length;
+        save(); closeSheet(); render();
+        toast(n === 1 ? 'Added' : `Added ${n} entries`);
+      }
+    });
+  });
+}
+
 /* ---- accounts ---- */
 function accountSheet(a) {
   const b = balances();
   const f = {
     name: a?.name || '', type: a?.type || 'checking', color: a?.color || PALETTE[state.accounts.length % PALETTE.length],
-    inTotal: a ? a.inTotal !== false : true, archived: !!a?.archived,
+    inTotal: a ? a.inTotal !== false : true, archived: !!a?.archived, aliases: a?.aliases || '',
     balance: a ? (b[a.id] || 0) : 0,
   };
   const isCredit = () => f.type === 'credit';
@@ -739,9 +860,10 @@ function accountSheet(a) {
         <label class="field"><span>Name</span><input id="a-name" placeholder="e.g. Chase checking" value="${esc(f.name)}" autocomplete="off"></label>
         <label class="field"><span>Type</span><select id="a-type">${Object.entries(ACCOUNT_TYPES).map(([k, v]) => opt(k, v, f.type)).join('')}</select></label>
         <label class="field"><span>${isCredit() ? 'Amount owed' : 'Current balance'}</span><input id="a-bal" inputmode="decimal" placeholder="0.00" value="${esc(shown())}"></label>
+        <label class="field"><span>Nicknames</span><input id="a-alias" dir="auto" placeholder="e.g. البنك, el bank" value="${esc(f.aliases)}" autocomplete="off"></label>
         <label class="field"><span style="width:auto">Include in total balance</span><span class="switch"><input type="checkbox" id="a-total" ${f.inTotal ? 'checked' : ''}><i></i></span></label>
       </div>
-      <p class="hint">${a ? 'Changing the balance adds an adjustment so it matches your real account.' : 'Enter what is in this account right now.'}${isCredit() ? ' Card spending increases what you owe.' : ''}</p>
+      <p class="hint">${a ? 'Changing the balance adds an adjustment so it matches your real account.' : 'Enter what is in this account right now.'}${isCredit() ? ' Card spending increases what you owe.' : ''} Nicknames are what you call it when talking to Quick add (comma separated).</p>
       <div class="group">${swatches(f.color)}</div>
       ${a ? `<label class="group field" style="display:flex"><span style="width:auto">Archived (hidden)</span><span class="switch"><input type="checkbox" id="a-arch" ${f.archived ? 'checked' : ''}><i></i></span></label>
       <button class="btn danger block" data-x="del">Delete account</button>` : ''}`;
@@ -751,6 +873,7 @@ function accountSheet(a) {
       f.name = $('#a-name', sheet).value;
       f.type = $('#a-type', sheet).value;
       f.inTotal = $('#a-total', sheet).checked;
+      f.aliases = $('#a-alias', sheet).value;
       if ($('#a-arch', sheet)) f.archived = $('#a-arch', sheet).checked;
     };
     const draw = () => { sheet.innerHTML = body(); bindSwatches($('.swatches', sheet), f); };
@@ -787,9 +910,9 @@ function accountSheet(a) {
         if (isNaN(target)) { toast('Balance is not a number'); return; }
         if (isCredit()) target = -target;
         if (!a) {
-          state.accounts.push({ id: uid(), name: f.name.trim(), type: f.type, color: f.color, inTotal: f.inTotal, archived: false, opening: target });
+          state.accounts.push({ id: uid(), name: f.name.trim(), type: f.type, color: f.color, inTotal: f.inTotal, archived: false, opening: target, aliases: f.aliases.trim() });
         } else {
-          Object.assign(a, { name: f.name.trim(), type: f.type, color: f.color, inTotal: f.inTotal, archived: f.archived });
+          Object.assign(a, { name: f.name.trim(), type: f.type, color: f.color, inTotal: f.inTotal, archived: f.archived, aliases: f.aliases.trim() });
           const diff = target - (balances()[a.id] || 0);
           if (diff) a.opening = (a.opening || 0) + diff;
         }
@@ -874,6 +997,7 @@ $('#import-file').addEventListener('change', async e => {
 const ACTIONS = {
   tab: d => { view = d.v; if (view !== 'activity') { filters.account = 'all'; activityLimit = 150; } if (view === 'stats') statsMonth = null; render(); window.scrollTo(0, 0); },
   add: () => entrySheet({ mode: view === 'plan' ? 'scheduled' : 'paid' }),
+  quick: () => quickAddSheet(),
   addSch: () => entrySheet({ mode: 'scheduled' }),
   editTxn: d => { const t = state.txns.find(x => x.id === d.id); t && entrySheet({ txn: t }); },
   editSch: d => { const s = state.schedules.find(x => x.id === d.id); s && entrySheet({ schedule: s }); },

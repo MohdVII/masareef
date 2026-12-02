@@ -162,7 +162,35 @@ h2 button { text-transform: none; letter-spacing: 0; font-size: 15px; color: var
   transition: transform .15s;
 }
 #fab:active { transform: scale(.92); }
-body.sheet-open #fab { display: none; }
+body.sheet-open #fab, body.sheet-open #qa-fab { display: none; }
+#qa-fab {
+  position: fixed; z-index: 21; right: 88px;
+  bottom: calc(var(--tabh) + env(safe-area-inset-bottom) + 19px);
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--card); color: var(--accent);
+  display: grid; place-items: center;
+  box-shadow: 0 6px 18px rgba(0,0,0,.18);
+  transition: transform .15s;
+}
+#qa-fab:active { transform: scale(.92); }
+
+/* ---------- quick add ---------- */
+.qa-text { display: block; width: 100%; min-height: 96px; border: 0; border-radius: 14px; background: var(--card); padding: 12px 14px; font-size: 17px; line-height: 1.45; resize: none; outline: none; unicode-bidi: plaintext; }
+.qa-text:focus { box-shadow: 0 0 0 2px var(--accent); }
+.qa-card { border: 1px solid var(--line); border-radius: 16px; padding: 10px; margin-bottom: 12px; }
+.qa-card .group { margin-bottom: 0; }
+.qa-top { display: flex; gap: 8px; align-items: center; }
+.qa-top .seg { flex: 1; margin: 0; }
+.seg.mini button { font-size: 13px; padding: 5px 2px; }
+.qa-del { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--track); font-size: 19px; line-height: 1; color: var(--muted); }
+.amount-wrap.small { padding: 8px 0 10px; }
+.amount-wrap.small .cur { font-size: 18px; }
+.amount-wrap.small input { font-size: 34px; }
+.qa-why { font-size: 12.5px; color: var(--muted); margin: 6px 4px 0; }
+.qa-ex { display: block; width: 100%; text-align: left; padding: 10px 14px; font-size: 15px; color: var(--accent); unicode-bidi: plaintext; }
+.qa-ex + .qa-ex { border-top: 1px solid var(--line); }
+.field input[dir="auto"] { unicode-bidi: plaintext; }
+.sheet-head button:disabled { opacity: .35; }
 
 /* ---------- sheet ---------- */
 #sheet-root .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.35); animation: fade .2s; }

@@ -19,6 +19,9 @@
 <body>
   <main id="view" aria-live="polite"></main>
 
+  <button id="qa-fab" data-act="quick" aria-label="Quick add by voice or text">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
   <button id="fab" data-act="add" aria-label="Add entry">
     <svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
   </button>
@@ -35,6 +38,7 @@
   <div id="toast" role="status"></div>
   <input type="file" id="import-file" accept="application/json,.json" hidden>
 
+  <script src="parser.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

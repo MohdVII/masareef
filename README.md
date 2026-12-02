@@ -14,6 +14,12 @@ An installable offline web app (PWA). It runs fully on the iPhone, stores all da
 - **Stats**: spending by category, a 6-month income vs. spending chart, daily spending, spending per account,
   biggest expenses, % saved, and change vs. last month.
 - **Backup / restore** (JSON) and a CSV export for Numbers or Excel.
+- **Quick add (🎤 button)**: say or type what you spent in English, Jordanian Arabic or Arabizi, e.g.
+  “5 JD falafel at Hashem with cash”, “صرفت ليرتين ونص عالقهوة امبارح”, “dafa3t 15 lera kahraba mn el visa”.
+  It picks out the amount (incl. ليرة/قرش/شلن/بريزة/fils, “ونص”, “الا ربع”), date, account, income/expense/transfer
+  and category, shows editable cards, then saves. It learns from your corrections and past entries.
+  Runs 100% on the phone (`parser.js`), with no AI service or download. Use the keyboard's 🎤 to dictate; switch the
+  keyboard to العربية to dictate in Arabic. Give accounts **Nicknames** (e.g. “البنك, el bank”) so it recognizes them.
 
 ## Installing it on the iPhone (one time)
 

@@ -1,9 +1,10 @@
 // Offline cache. Bump VERSION whenever you change any app file so phones pick up the update.
-const VERSION = 'ledger-v2';
+const VERSION = 'ledger-v3';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
+  './parser.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
