@@ -58,16 +58,22 @@ function fmtDate(s, withRel = true) {
   return d.toLocaleDateString(undefined, opts);
 }
 
-/* money is stored as integer cents */
-let _nf, _nfCur;
+/* money is stored as integer thousandths of the currency unit (e.g. fils for JOD) */
+const UNIT = 1000;
+let _nf, _nfCur, _digits = 2;
 function fmt(c, { sign = false } = {}) {
-  const cur = state.settings.currency || 'USD';
+  const cur = state.settings.currency || 'JOD';
   if (!_nf || _nfCur !== cur) {
-    try { _nf = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }); }
-    catch { _nf = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }); }
+    let base;
+    try { base = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }); }
+    catch { base = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'JOD' }); }
+    const o = base.resolvedOptions();
+    _digits = o.maximumFractionDigits;
+    // show at least 2 decimals, up to the currency's own precision (3 for JOD: 12.50 / 1.375)
+    _nf = new Intl.NumberFormat(undefined, { style: 'currency', currency: o.currency, minimumFractionDigits: Math.min(2, _digits), maximumFractionDigits: _digits });
     _nfCur = cur;
   }
-  const s = _nf.format(Math.abs(c) / 100);
+  const s = _nf.format(Math.abs(c) / UNIT);
   return (c < 0 ? '−' : sign && c > 0 ? '+' : '') + s;
 }
 function curSymbol() {
@@ -77,8 +83,10 @@ function curSymbol() {
 }
 function parseAmount(str) {
   const n = parseFloat(String(str).replace(/,/g, '.').replace(/[^0-9.\-]/g, ''));
-  return isFinite(n) ? Math.round(n * 100) : NaN;
+  return isFinite(n) ? Math.round(n * UNIT) : NaN;
 }
+/* plain number for input fields / CSV, e.g. 1450 or 1.375 */
+function amountStr(c) { fmt(0); return String(+(c / UNIT).toFixed(_digits)); }
 
 /* ================= storage ================= */
 const DB_NAME = 'ledger', STORE = 'kv', KEY = 'state';
@@ -130,8 +138,8 @@ function defaultState() {
   const ec = ['Housing', 'Groceries', 'Dining out', 'Transport', 'Utilities', 'Subscriptions', 'Shopping', 'Health', 'Entertainment', 'Travel', 'Debt payment', 'Other'];
   const ic = ['Salary', 'Side income', 'Gift', 'Refund', 'Other income'];
   return {
-    version: 1,
-    settings: { currency: 'USD', lastBackup: null },
+    version: 2,
+    settings: { currency: 'JOD', lastBackup: null },
     accounts: [],
     categories: [
       ...ec.map((n, i) => ({ id: uid(), name: n, kind: 'expense', color: PALETTE[i % PALETTE.length] })),
@@ -145,6 +153,14 @@ function normalize(s) {
   const d = defaultState();
   s.settings = { ...d.settings, ...(s.settings || {}) };
   for (const k of ['accounts', 'categories', 'txns', 'schedules']) if (!Array.isArray(s[k])) s[k] = [];
+  if (!s.version || s.version < 2) {
+    // v1 stored hundredths; v2 stores thousandths (fils). Also switch to Jordanian dinar.
+    for (const t of s.txns) t.amount = Math.round(t.amount * 10);
+    for (const x of s.schedules) x.amount = Math.round(x.amount * 10);
+    for (const a of s.accounts) a.opening = Math.round((a.opening || 0) * 10);
+    s.settings.currency = 'JOD';
+    s.version = 2;
+  }
   return s;
 }
 
@@ -361,7 +377,7 @@ function viewActivity() {
   if (filters.type !== 'all') list = list.filter(t => t.type === filters.type);
   if (filters.account !== 'all') list = list.filter(t => t.accountId === filters.account || t.toAccountId === filters.account);
   const q = filters.q.trim().toLowerCase();
-  if (q) list = list.filter(t => [t.name, cat(t.categoryId)?.name, accName(t.accountId), (t.amount / 100).toFixed(2)].join(' ').toLowerCase().includes(q));
+  if (q) list = list.filter(t => [t.name, cat(t.categoryId)?.name, accName(t.accountId), amountStr(t.amount)].join(' ').toLowerCase().includes(q));
   const total = list.length;
   list = list.slice(0, activityLimit);
 
@@ -602,7 +618,7 @@ function entrySheet(opts = {}) {
   const f = {
     type: src.type || opts.type || 'expense',
     mode: S ? 'scheduled' : T ? 'paid' : (opts.mode || 'paid'),
-    amount: src.amount ? (src.amount / 100).toFixed(2) : '',
+    amount: src.amount ? amountStr(src.amount) : '',
     name: src.name || '',
     categoryId: src.categoryId || '',
     accountId: src.accountId || (acc(lastAccountId) && !acc(lastAccountId).archived ? lastAccountId : activeAccounts()[0].id),
@@ -716,7 +732,7 @@ function accountSheet(a) {
     balance: a ? (b[a.id] || 0) : 0,
   };
   const isCredit = () => f.type === 'credit';
-  const shown = () => { const v = isCredit() ? -f.balance : f.balance; return v ? (v / 100).toFixed(2) : ''; };
+  const shown = () => { const v = isCredit() ? -f.balance : f.balance; return v ? amountStr(v) : ''; };
   function body() {
     return `${sheetHead(a ? 'Edit account' : 'New account')}
       <div class="group">
@@ -826,7 +842,7 @@ async function exportJSON() {
 async function exportCSV() {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['Date', 'Type', 'Description', 'Category', 'Account', 'To account', 'Amount']];
-  for (const t of sortedTxns()) rows.push([t.date, t.type, t.name, cat(t.categoryId)?.name || '', accName(t.accountId), t.toAccountId ? accName(t.toAccountId) : '', ((t.type === 'expense' ? -t.amount : t.amount) / 100).toFixed(2)]);
+  for (const t of sortedTxns()) rows.push([t.date, t.type, t.name, cat(t.categoryId)?.name || '', accName(t.accountId), t.toAccountId ? accName(t.toAccountId) : '', amountStr(t.type === 'expense' ? -t.amount : t.amount)]);
   await shareFile(new File([rows.map(r => r.map(q).join(',')).join('\n')], `ledger-transactions-${today()}.csv`, { type: 'text/csv' }));
 }
 async function shareFile(file) {
