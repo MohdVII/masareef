@@ -1,5 +1,5 @@
 'use strict';
-/* Ledger — personal finance PWA. All data lives in this device's IndexedDB. No network calls. */
+/* Masareef — personal finance PWA. All data lives in this device's IndexedDB. No network calls. */
 
 /* ================= utilities ================= */
 const $ = (s, r = document) => r.querySelector(s);
@@ -89,7 +89,7 @@ function parseAmount(str) {
 function amountStr(c) { fmt(0); return String(+(c / UNIT).toFixed(_digits)); }
 
 /* ================= storage ================= */
-const DB_NAME = 'ledger', STORE = 'kv', KEY = 'state';
+const DB_NAME = 'masareef', STORE = 'kv', KEY = 'state';
 let dbp = null;
 function openDB() {
   if (!('indexedDB' in window)) return Promise.reject(new Error('no idb'));
@@ -111,7 +111,7 @@ async function loadState() {
     });
     if (v) return v;
   } catch (e) { dbp = null; }
-  try { const ls = localStorage.getItem('ledger-state'); if (ls) return JSON.parse(ls); } catch {}
+  try { const ls = localStorage.getItem('masareef-state'); if (ls) return JSON.parse(ls); } catch {}
   return null;
 }
 async function save() {
@@ -124,7 +124,7 @@ async function save() {
       t.oncomplete = res; t.onerror = () => rej(t.error);
     });
   } catch {
-    try { localStorage.setItem('ledger-state', JSON.stringify(state)); }
+    try { localStorage.setItem('masareef-state', JSON.stringify(state)); }
     catch (e) { toast('Could not save: ' + e.message); }
   }
 }
@@ -321,7 +321,7 @@ function viewHome() {
 
   const accounts = activeAccounts();
   if (!accounts.length) {
-    return `<div class="title-row"><h1>Ledger</h1></div>
+    return `<div class="title-row"><h1>Masareef</h1></div>
       <div class="card"><div class="empty">
         <b>Welcome 👋</b>
         Start by adding the places your money lives: bank accounts, savings, cash, cards, wallets.
@@ -442,7 +442,7 @@ function viewPlan() {
     </div>
     ${overdue.length ? `<h2>Overdue</h2><div class="card">${overdue.map(row).join('')}</div>` : ''}
     <h2>Upcoming <button data-act="addSch">Add</button></h2>
-    <div class="card">${next.length ? next.map(row).join('') : `<div class="empty"><b>Nothing scheduled</b>Add your salary, rent, subscriptions and other bills so Ledger can tell you what's actually left.<div><button class="btn" data-act="addSch">Add scheduled item</button></div></div>`}</div>
+    <div class="card">${next.length ? next.map(row).join('') : `<div class="empty"><b>Nothing scheduled</b>Add your salary, rent, subscriptions and other bills so Masareef can tell you what's actually left.<div><button class="btn" data-act="addSch">Add scheduled item</button></div></div>`}</div>
     ${state.schedules.length ? `<p class="hint" style="margin-top:10px">“Auto” items are recorded automatically on their date (e.g. salary, direct debits). Others wait for you to tap Paid.</p>` : ''}`;
 }
 
@@ -582,7 +582,7 @@ function viewSettings() {
 
     <h2>Danger zone</h2>
     <div class="card"><button class="row plain" data-act="wipe"><div class="main"><div class="t neg">Erase all data</div></div></button></div>
-    <p class="hint" style="margin-top:14px;text-align:center">Ledger · ${state.txns.length} transactions · ${state.schedules.length} scheduled</p>`;
+    <p class="hint" style="margin-top:14px;text-align:center">Masareef · ${state.txns.length} transactions · ${state.schedules.length} scheduled</p>`;
 }
 
 /* ================= sheets ================= */
@@ -793,7 +793,7 @@ function entrySheet(opts = {}) {
           if (T) Object.assign(T, common, { date: f.date });
           else state.txns.push({ id: uid(), created: Date.now(), ...common, date: f.date });
           // teach Quick add: manual entries and category corrections improve future guesses
-          if (f.type !== 'transfer' && f.name.trim()) LedgerParser.learn(state.vocab, f.name.trim(), f.categoryId);
+          if (f.type !== 'transfer' && f.name.trim()) MasareefParser.learn(state.vocab, f.name.trim(), f.categoryId);
         } else {
           const auto = f.autoPost ?? (f.type !== 'expense');
           const data = { ...common, nextDate: f.date, freq: f.freq, anchorDay: parseD(f.date).getDate(), autoPost: auto };
@@ -861,7 +861,7 @@ function quickAddSheet() {
       else out.innerHTML = `<h2>Try saying</h2><div class="card">${QA_EXAMPLES.map(x => `<button type="button" class="qa-ex" data-ex="${esc(x)}">“${esc(x)}”</button>`).join('')}</div>`;
     };
     const reparse = () => {
-      try { entries = LedgerParser.parse(ta.value, ctx()); }
+      try { entries = MasareefParser.parse(ta.value, ctx()); }
       catch (err) { entries = []; console.error(err); }
       draw();
     };
@@ -915,7 +915,7 @@ function quickAddSheet() {
             id: uid(), created: Date.now(), type: e.type, amount: e.amount, name, date: e.date,
             accountId: e.accountId, toAccountId: isT ? e.toAccountId : null, categoryId: isT ? null : e.categoryId,
           });
-          if (!isT && e.name) LedgerParser.learn(state.vocab, e.name, e.categoryId);
+          if (!isT && e.name) MasareefParser.learn(state.vocab, e.name, e.categoryId);
         }
         lastAccountId = entries[entries.length - 1].accountId;
         const n = entries.length;
@@ -1038,8 +1038,8 @@ function categorySheet(c, kind = 'expense') {
 
 /* ================= backup ================= */
 async function exportJSON() {
-  const name = `ledger-backup-${today()}.json`;
-  const json = JSON.stringify({ app: 'ledger', exported: new Date().toISOString(), ...state }, null, 2);
+  const name = `masareef-backup-${today()}.json`;
+  const json = JSON.stringify({ app: 'masareef', exported: new Date().toISOString(), ...state }, null, 2);
   await shareFile(new File([json], name, { type: 'application/json' }));
   state.settings.lastBackup = today();
   save(); render();
@@ -1048,7 +1048,7 @@ async function exportCSV() {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['Date', 'Type', 'Description', 'Category', 'Account', 'To account', 'Amount']];
   for (const t of sortedTxns()) rows.push([t.date, t.type, t.name, cat(t.categoryId)?.name || '', accName(t.accountId), t.toAccountId ? accName(t.toAccountId) : '', amountStr(t.type === 'expense' ? -t.amount : t.amount)]);
-  await shareFile(new File([rows.map(r => r.map(q).join(',')).join('\n')], `ledger-transactions-${today()}.csv`, { type: 'text/csv' }));
+  await shareFile(new File([rows.map(r => r.map(q).join(',')).join('\n')], `masareef-transactions-${today()}.csv`, { type: 'text/csv' }));
 }
 async function shareFile(file) {
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1067,7 +1067,7 @@ $('#import-file').addEventListener('change', async e => {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
-    if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) throw new Error('Not a Ledger backup');
+    if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.txns)) throw new Error('Not a Masareef backup');
     if (!confirm(`Restore backup with ${data.accounts.length} accounts and ${data.txns.length} transactions? This replaces everything currently on this phone.`)) return;
     delete data.app; delete data.exported;
     state = normalize(data);
@@ -1148,14 +1148,14 @@ function toast(msg) {
     if (document.visibilityState === 'visible' && today() !== lastDay) { lastDay = today(); runAutoPost(); render(); }
   });
   setupUpdates();
-  try { if (sessionStorage.getItem('ledger-updated')) { sessionStorage.removeItem('ledger-updated'); toast('Ledger updated ✓'); } } catch {}
+  try { if (sessionStorage.getItem('masareef-updated')) { sessionStorage.removeItem('masareef-updated'); toast('Masareef updated ✓'); } } catch {}
 })();
 
 /* Auto-update: check for a new version every time the app is opened or brought back,
    and reload into it as soon as it has downloaded (but never while you're typing in a sheet). */
 let pendingUpdateReload = false;
 function reloadForUpdate() {
-  try { sessionStorage.setItem('ledger-updated', '1'); } catch {}
+  try { sessionStorage.setItem('masareef-updated', '1'); } catch {}
   location.reload();
 }
 function setupUpdates() {

@@ -1,4 +1,4 @@
-/* Ledger quick-add parser.
+/* Masareef quick-add parser.
  * Turns a spoken/typed sentence (English, Jordanian Arabic, Arabizi, or a mix) into transactions.
  * Fully offline: dictionaries + rules + what it learns from your own history. No network, no model.
  */
@@ -568,5 +568,5 @@
 
   const api = { parse, learn, tokenize, _parseRun: parseRun };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.LedgerParser = api;
+  else root.MasareefParser = api;
 })(typeof self !== 'undefined' ? self : this);

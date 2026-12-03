@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever you change any app file so phones pick up the update.
-const VERSION = 'ledger-v6';
+const VERSION = 'masareef-v7';
 const ASSETS = [
   './',
   './index.html',

@@ -1,4 +1,4 @@
-# Ledger: private finance app for iPhone
+# Masareef: private finance app for iPhone
 
 An installable offline web app (PWA). It runs fully on the iPhone, stores all data on the device
 (IndexedDB), makes no network requests, and needs no server, Mac or PC running.
@@ -29,12 +29,12 @@ The hosting only serves the app's code. **Your financial data never goes there.*
 
 ### Step 1: Put the files online (free, about 5 minutes) with GitHub Pages
 1. Create a free account at github.com.
-2. Click **New repository**, name it `ledger`, choose **Public**, then **Create**.
+2. Click **New repository**, name it `masareef`, choose **Public**, then **Create**.
 3. Click **uploading an existing file** and drag in *everything inside this folder*
    (`index.html`, `app.js`, `styles.css`, `sw.js`, `manifest.webmanifest`, and the `icons` folder). Then **Commit**.
 4. In the repo, open **Settings → Pages**. Under *Build and deployment*, set Source to **Deploy from a branch**,
    Branch to **main** and **/ (root)**, then **Save**.
-5. Wait about a minute. Your app's address will be `https://YOUR-USERNAME.github.io/ledger/`.
+5. Wait about a minute. Your app's address will be `https://YOUR-USERNAME.github.io/masareef/`.
 
 (Cloudflare Pages or Netlify work the same way if you prefer them.)
 
@@ -42,7 +42,7 @@ The hosting only serves the app's code. **Your financial data never goes there.*
 1. On the iPhone, open that address in **Safari**.
 2. Tap **Share** (the square with the arrow) → **Add to Home Screen**.
 3. Make sure **Open as Web App** is on, then tap **Add**.
-4. Open **Ledger** from the Home Screen once while you're online. It's now cached and works offline.
+4. Open **Masareef** from the Home Screen once while you're online. It's now cached and works offline.
 
 ### Do I need to enable anything?
 **No.** You don't need Developer Mode, a profile, sideloading, an Apple Developer account, or a Mac.
@@ -51,7 +51,7 @@ so iOS 26 → 27 updates don't affect it.
 
 ## Keeping your data safe
 - Data lives only in the Home Screen app's own storage on this iPhone.
-- **Removing the Ledger icon from the Home Screen deletes its data.** Back up regularly:
+- **Removing the Masareef icon from the Home Screen deletes its data.** Back up regularly:
   **Settings tab → Back up data → Save to Files** (choose *On My iPhone* to keep it local,
   or iCloud Drive if you're fine with iCloud). The app reminds you every 30 days.
 - To move to a new phone: install the app there, then **Restore from backup**.
@@ -59,7 +59,7 @@ so iOS 26 → 27 updates don't affect it.
 
 ## Updating the app later
 1. Edit the files.
-2. In `sw.js`, bump `VERSION` (for example `ledger-v1` → `ledger-v2`).
+2. In `sw.js`, bump `VERSION` (for example `masareef-v1` → `masareef-v2`).
 3. Upload the changed files to the repo.
 4. Open the app on the phone while online, then close and reopen it. The new version loads.
    Your data is not affected.
