@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever you change any app file so phones pick up the update.
-const VERSION = 'ledger-v5';
+const VERSION = 'ledger-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -12,8 +12,14 @@ const ASSETS = [
   './icons/apple-touch-icon.png',
 ];
 
+// Download every file fresh from the server (never from the browser's HTTP cache),
+// otherwise a new version can end up holding old files for up to 10 minutes.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(VERSION)
+      .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -24,7 +30,7 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Cache first (instant + offline), refresh the cache in the background when online.
+// Cache first (instant + offline). Updates arrive as a whole new VERSION, installed in the background.
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
@@ -32,11 +38,14 @@ self.addEventListener('fetch', e => {
     caches.open(VERSION).then(async cache => {
       const key = req.mode === 'navigate' ? './index.html' : req;
       const hit = await cache.match(key, { ignoreSearch: true });
-      const net = fetch(req).then(res => {
+      if (hit) return hit;
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
         if (res.ok) cache.put(key, res.clone());
         return res;
-      }).catch(() => null);
-      return hit || (await net) || new Response('Offline', { status: 503 });
+      } catch {
+        return new Response('Offline', { status: 503 });
+      }
     })
   );
 });

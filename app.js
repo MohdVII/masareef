@@ -672,7 +672,10 @@ function closeSheet() {
   document.body.classList.remove('sheet-open');
   unlockScroll();
   clearTimeout(sheetTimer);
-  sheetTimer = setTimeout(() => { root.innerHTML = ''; root.classList.remove('closing'); }, 320);
+  sheetTimer = setTimeout(() => {
+    root.innerHTML = ''; root.classList.remove('closing');
+    if (pendingUpdateReload) setTimeout(reloadForUpdate, 300); // an update arrived while the sheet was open
+  }, 320);
 }
 /* focus without letting iOS scroll anything; must be called synchronously from the tap so the keyboard opens */
 function focusNoScroll(el) { if (!el) return; try { el.focus({ preventScroll: true }); } catch { el.focus(); } }
@@ -1144,7 +1147,31 @@ function toast(msg) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && today() !== lastDay) { lastDay = today(); runAutoPost(); render(); }
   });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
-  }
+  setupUpdates();
+  try { if (sessionStorage.getItem('ledger-updated')) { sessionStorage.removeItem('ledger-updated'); toast('Ledger updated ✓'); } } catch {}
 })();
+
+/* Auto-update: check for a new version every time the app is opened or brought back,
+   and reload into it as soon as it has downloaded (but never while you're typing in a sheet). */
+let pendingUpdateReload = false;
+function reloadForUpdate() {
+  try { sessionStorage.setItem('ledger-updated', '1'); } catch {}
+  location.reload();
+}
+function setupUpdates() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return; // first install: nothing to refresh
+    if (document.body.classList.contains('sheet-open')) { pendingUpdateReload = true; return; }
+    reloading = true;
+    reloadForUpdate();
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+    window.addEventListener('focus', check);
+    setInterval(check, 30 * 60 * 1000);
+  }).catch(() => {});
+}
