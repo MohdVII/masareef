@@ -586,17 +586,61 @@ function viewSettings() {
 }
 
 /* ================= sheets ================= */
+/* Keep sheets glued to the top of the iOS keyboard instead of letting Safari scroll the page. */
+function syncViewport() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  const rs = document.documentElement.style;
+  rs.setProperty('--kb', kb + 'px');
+  rs.setProperty('--vvh', Math.round(vv.height) + 'px');
+  $('#sheet-root').classList.toggle('kb', kb > 80);
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', syncViewport);
+  visualViewport.addEventListener('scroll', syncViewport);
+}
+let sheetTimer = null, lockedY = 0, scrollLocked = false;
+function lockScroll() {
+  if (scrollLocked) return;
+  lockedY = window.scrollY;
+  Object.assign(document.body.style, { position: 'fixed', top: `-${lockedY}px`, left: '0', right: '0' });
+  scrollLocked = true;
+}
+function unlockScroll() {
+  if (!scrollLocked) return;
+  Object.assign(document.body.style, { position: '', top: '', left: '', right: '' });
+  window.scrollTo(0, lockedY);
+  scrollLocked = false;
+}
 function openSheet(html, mount) {
   const root = $('#sheet-root');
+  clearTimeout(sheetTimer);
+  root.classList.remove('open', 'closing');
+  syncViewport();
+  lockScroll();
   root.innerHTML = `<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
   document.body.classList.add('sheet-open');
   $('.backdrop', root).addEventListener('click', closeSheet);
-  mount && mount($('.sheet', root));
+  const sheet = $('.sheet', root);
+  sheet.getBoundingClientRect(); // commit the off-screen start position before animating
+  root.classList.add('open');
+  mount && mount(sheet);
+  sheet.scrollTop = 0;
 }
 function closeSheet() {
-  $('#sheet-root').innerHTML = '';
+  const root = $('#sheet-root');
+  if (!root.classList.contains('open')) return;
+  if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
+  root.classList.remove('open');
+  root.classList.add('closing');
   document.body.classList.remove('sheet-open');
+  unlockScroll();
+  clearTimeout(sheetTimer);
+  sheetTimer = setTimeout(() => { root.innerHTML = ''; root.classList.remove('closing'); }, 320);
 }
+/* focus without letting iOS scroll anything; must be called synchronously from the tap so the keyboard opens */
+function focusNoScroll(el) { if (!el) return; try { el.focus({ preventScroll: true }); } catch { el.focus(); } }
 const sheetHead = (title, saveLabel = 'Save') => `<div class="sheet-head"><button data-x="cancel">Cancel</button><h3>${title}</h3><button data-x="save">${saveLabel}</button></div>`;
 const opt = (v, l, sel) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`;
 const swatches = sel => `<div class="swatches">${PALETTE.map(c => `<button type="button" data-color="${c}" class="${c === sel ? 'on' : ''}" style="background:${c}" aria-label="color ${c}"></button>`).join('')}</div>`;
@@ -674,7 +718,7 @@ function entrySheet(opts = {}) {
     const draw = () => { sheet.innerHTML = body(); sizeAmt(); };
     draw();
     sheet.addEventListener('input', e => { if (e.target.id === 'f-amount') sizeAmt(); });
-    if (!locked) $('#f-amount', sheet)?.focus(); // must be synchronous so iOS opens the keyboard
+    if (!locked) focusNoScroll($('#f-amount', sheet)); // must be synchronous so iOS opens the keyboard
     sheet.addEventListener('change', e => {
       read(sheet);
       if (e.target.id === 'f-acc' || e.target.id === 'f-auto') draw();
@@ -770,7 +814,7 @@ function quickAddSheet() {
     const ta = $('#qa-text', sheet);
     const out = $('#qa-out', sheet);
     const saveBtn = $('[data-x="save"]', sheet);
-    ta.focus();
+    focusNoScroll(ta);
     const draw = () => {
       saveBtn.disabled = !entries.length;
       saveBtn.textContent = entries.length > 1 ? `Add ${entries.length}` : 'Add';
@@ -933,7 +977,7 @@ function categorySheet(c, kind = 'expense') {
     <div class="group">${swatches(f.color)}</div>
     ${c ? `<button class="btn danger block" data-x="del">Delete category</button>` : ''}`, sheet => {
     bindSwatches($('.swatches', sheet), f);
-    if (!c) setTimeout(() => $('#c-name', sheet).focus(), 300);
+    if (!c) focusNoScroll($('#c-name', sheet));
     sheet.addEventListener('click', e => {
       const x = e.target.closest('[data-x]');
       if (!x) return;
