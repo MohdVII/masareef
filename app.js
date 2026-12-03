@@ -130,7 +130,7 @@ async function save() {
 }
 
 /* ================= state ================= */
-const PALETTE = ['#2f7df6', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#00a3a3', '#d4a200', '#d0479b', '#6b7a8f', '#8d6e63', '#0a7c66', '#ff6b4a'];
+const PALETTE = ['#2f7df6', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#00a3a3', '#d4a200', '#d0479b', '#6b7a8f', '#8d6e63', '#7c3aed', '#ff6b4a'];
 const ACCOUNT_TYPES = { checking: 'Checking', savings: 'Savings', cash: 'Cash', credit: 'Credit card', wallet: 'Digital wallet', investment: 'Investment', other: 'Other' };
 let state;
 
@@ -352,7 +352,7 @@ function viewHome() {
   <h2>Accounts <button data-act="addAcct">Add</button></h2>
   <div class="card">
     ${accounts.map(a => `<button class="row" data-act="acct" data-id="${a.id}">
-      <div class="ico" style="background:${esc(a.color || '#0a7c66')}">${esc(a.name.charAt(0).toUpperCase())}</div>
+      <div class="ico" style="background:${esc(a.color || '#7c3aed')}">${esc(a.name.charAt(0).toUpperCase())}</div>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${ACCOUNT_TYPES[a.type] || 'Account'}${a.inTotal === false ? ' · not in total' : ''}</div></div>
       <div class="amt ${b[a.id] < 0 ? 'neg' : ''}">${fmt(b[a.id] || 0)}</div>
     </button>`).join('')}
@@ -558,7 +558,7 @@ function viewSettings() {
   return `<div class="title-row"><h1>Settings</h1></div>
     <h2>Accounts <button data-act="addAcct">Add</button></h2>
     <div class="card">${state.accounts.length ? state.accounts.map(a => `<button class="row" data-act="editAcct" data-id="${a.id}">
-      <div class="ico" style="background:${esc(a.color || '#0a7c66')};${a.archived ? 'opacity:.4' : ''}">${esc(a.name.charAt(0).toUpperCase())}</div>
+      <div class="ico" style="background:${esc(a.color || '#7c3aed')};${a.archived ? 'opacity:.4' : ''}">${esc(a.name.charAt(0).toUpperCase())}</div>
       <div class="main"><div class="t">${esc(a.name)}</div><div class="s">${ACCOUNT_TYPES[a.type] || ''}${a.archived ? ' · archived' : ''}</div></div>
       <div class="amt">${fmt(b[a.id] || 0)}</div></button>`).join('') : `<div class="empty">No accounts yet.</div>`}</div>
 
@@ -619,14 +619,49 @@ function openSheet(html, mount) {
   root.classList.remove('open', 'closing');
   syncViewport();
   lockScroll();
-  root.innerHTML = `<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  root.innerHTML = `<div class="backdrop"></div><div class="sheet" role="dialog" aria-modal="true"><div class="sheet-grab" aria-label="Drag to resize or close"></div><div class="sheet-body">${html}</div></div>`;
   document.body.classList.add('sheet-open');
   $('.backdrop', root).addEventListener('click', closeSheet);
-  const sheet = $('.sheet', root);
+  const sheet = $('.sheet', root), body = $('.sheet-body', root);
   sheet.getBoundingClientRect(); // commit the off-screen start position before animating
   root.classList.add('open');
-  mount && mount(sheet);
-  sheet.scrollTop = 0;
+  bindSheetDrag(sheet, body);
+  mount && mount(body);
+  body.scrollTop = 0;
+}
+/* Drag the handle (or the title bar): pull down to close, pull up to expand to full height. */
+function bindSheetDrag(sheet, body) {
+  let startY = null, dy = 0, t0 = 0, startH = 0, maxH = 0, pid = null;
+  const down = e => {
+    if (!e.target.closest('.sheet-grab, .sheet-head') || e.target.closest('button, input, select, textarea')) return;
+    startY = e.clientY; dy = 0; t0 = performance.now(); pid = e.pointerId;
+    startH = sheet.getBoundingClientRect().height;
+    maxH = (window.visualViewport ? visualViewport.height : window.innerHeight) - 14;
+    sheet.classList.add('dragging');
+    try { sheet.setPointerCapture(pid); } catch {}
+  };
+  const move = e => {
+    if (startY === null || e.pointerId !== pid) return;
+    dy = e.clientY - startY;
+    if (dy >= 0) { sheet.style.transform = `translate3d(0, ${dy}px, 0)`; sheet.style.height = ''; }
+    else { sheet.style.transform = 'translate3d(0, 0, 0)'; sheet.style.height = Math.min(maxH, startH - dy) + 'px'; }
+    e.preventDefault();
+  };
+  const up = e => {
+    if (startY === null || e.pointerId !== pid) return;
+    const speed = dy / Math.max(1, performance.now() - t0); // px per ms
+    startY = null;
+    sheet.classList.remove('dragging');
+    sheet.style.transform = ''; sheet.style.height = '';
+    if (dy > 140 || (dy > 60 && speed > 0.7)) { closeSheet(); return; }
+    if (dy < -30) sheet.classList.add('expanded');
+    else if (dy > 30) sheet.classList.remove('expanded');
+    else if (Math.abs(dy) < 4 && e.target.closest('.sheet-grab')) sheet.classList.toggle('expanded'); // tap the handle
+  };
+  sheet.addEventListener('pointerdown', down);
+  sheet.addEventListener('pointermove', move);
+  sheet.addEventListener('pointerup', up);
+  sheet.addEventListener('pointercancel', up);
 }
 function closeSheet() {
   const root = $('#sheet-root');
